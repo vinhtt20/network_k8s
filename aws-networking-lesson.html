@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Bài giảng AWS Networking — VPC, Subnet, NAT, Load Balancer</title>
+<style>
+  :root{
+    --bg:#0b1020;
+    --bg2:#0f172a;
+    --panel:#111a36;
+    --line:#1e2a4a;
+    --text:#e6edff;
+    --muted:#9aa7c7;
+    --accent:#ff9900;        /* AWS orange */
+    --accent2:#ffb84d;
+    --blue:#4f9eff;
+    --green:#22c55e;
+    --red:#ef4444;
+    --purple:#a78bfa;
+    --cyan:#22d3ee;
+    --vpc:#1e3a8a;
+    --public:#0e7490;
+    --private:#3f3f46;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.65}
+  a{color:var(--accent2)}
+  header{
+    background:linear-gradient(135deg,#0b1020 0%,#1e3a8a 60%,#ff9900 200%);
+    padding:48px 24px;text-align:center;border-bottom:1px solid var(--line)
+  }
+  header h1{margin:0;font-size:2.2rem}
+  header p{margin:.4rem 0 0;color:#dbe7ff}
+  .container{max-width:1100px;margin:0 auto;padding:24px}
+
+  nav.toc{
+    position:sticky;top:0;background:rgba(11,16,32,.92);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);z-index:50;padding:10px 16px;overflow-x:auto;white-space:nowrap
+  }
+  nav.toc a{
+    display:inline-block;color:var(--muted);text-decoration:none;margin-right:14px;
+    padding:6px 10px;border-radius:6px;font-size:.9rem
+  }
+  nav.toc a:hover{background:#1a2548;color:var(--text)}
+
+  section{margin:42px 0;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+  section h2{margin-top:0;color:var(--accent2);font-size:1.5rem;border-left:4px solid var(--accent);padding-left:12px}
+  section h3{color:#cfe1ff;margin-top:1.6em}
+  .lead{color:#cfe1ff;font-size:1.05rem}
+  .analogy{background:#0e1830;border-left:4px solid var(--blue);padding:14px 16px;border-radius:8px;margin:16px 0}
+  .analogy b{color:var(--blue)}
+  .why{background:#1b1407;border-left:4px solid var(--accent);padding:14px 16px;border-radius:8px;margin:16px 0}
+  .why b{color:var(--accent)}
+  .warn{background:#1f0e0e;border-left:4px solid var(--red);padding:12px 16px;border-radius:8px;margin:14px 0}
+  code{background:#0a1228;padding:2px 6px;border-radius:4px;color:#ffd58a;font-size:.9em}
+  table{width:100%;border-collapse:collapse;margin:14px 0;background:#0a1228;border-radius:8px;overflow:hidden}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:.92rem}
+  th{background:#142049;color:#ffd58a}
+
+  /* Diagram common */
+  .stage{background:#06091a;border:1px solid var(--line);border-radius:12px;padding:14px;margin:18px 0}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button.btn{
+    background:var(--accent);color:#1a1100;border:0;padding:8px 14px;border-radius:8px;
+    font-weight:600;cursor:pointer;transition:.15s
+  }
+  button.btn:hover{background:var(--accent2)}
+  button.btn.ghost{background:#1a2548;color:var(--text)}
+  button.btn.ghost:hover{background:#243264}
+  .badge{display:inline-block;background:#1a2548;color:var(--cyan);padding:2px 8px;border-radius:999px;font-size:.78rem;margin-left:6px}
+
+  /* VPC visual */
+  .vpc-box{position:relative;border:2px dashed #4f9eff;border-radius:12px;padding:18px;background:rgba(30,58,138,.18)}
+  .vpc-label{position:absolute;top:-12px;left:14px;background:#0b1020;padding:0 8px;color:var(--blue);font-weight:600}
+  .az{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+  .az-col{flex:1;min-width:280px;border:1px solid #324b80;border-radius:10px;padding:12px;background:rgba(20,32,73,.4);position:relative}
+  .az-col h4{margin:0 0 8px;color:#a8c3ff}
+  .subnet{border-radius:10px;padding:12px;margin:10px 0;position:relative}
+  .subnet.public{background:rgba(14,116,144,.25);border:1px solid #22d3ee}
+  .subnet.private{background:rgba(63,63,70,.4);border:1px solid #a1a1aa}
+  .subnet-label{font-weight:600;font-size:.9rem;margin-bottom:6px}
+  .subnet.public .subnet-label{color:var(--cyan)}
+  .subnet.private .subnet-label{color:#d4d4d8}
+  .resource{
+    display:inline-flex;align-items:center;gap:6px;background:#0b1020;border:1px solid #324b80;
+    padding:6px 10px;border-radius:8px;margin:4px;font-size:.85rem
+  }
+  .resource .dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .resource.ec2 .dot{background:#ff9900}
+  .resource.nat .dot{background:#a78bfa}
+  .resource.lb .dot{background:#22c55e}
+  .resource.igw .dot{background:#4f9eff}
+  .resource.s3 .dot{background:#22d3ee}
+
+  /* Animated packet */
+  .anim-canvas{position:relative;width:100%;height:380px;background:radial-gradient(circle at 70% 20%, #142049 0%, #06091a 70%);border-radius:12px;overflow:hidden}
+  .node{
+    position:absolute;background:#111a36;border:2px solid #324b80;border-radius:10px;
+    padding:8px 12px;font-size:.85rem;color:#cfe1ff;text-align:center;min-width:90px
+  }
+  .node .ico{font-size:1.4rem;display:block}
+  .node.user{top:30px;left:30px;border-color:#22d3ee}
+  .node.igw{top:30px;left:50%;transform:translateX(-50%);border-color:#4f9eff}
+  .node.lb{top:140px;left:50%;transform:translateX(-50%);border-color:#22c55e}
+  .node.ec2a{bottom:30px;left:18%;border-color:#ff9900}
+  .node.ec2b{bottom:30px;right:18%;border-color:#ff9900}
+  .node.nat{top:140px;right:30px;border-color:#a78bfa}
+  .node.s3{top:30px;right:30px;border-color:#22d3ee}
+  .packet{
+    position:absolute;width:14px;height:14px;border-radius:50%;
+    box-shadow:0 0 12px 3px currentColor;color:var(--accent);background:var(--accent);
+    opacity:0;transition:opacity .2s
+  }
+  .packet.in{color:var(--green);background:var(--green)}
+  .packet.out{color:var(--accent);background:var(--accent)}
+  .packet.s3{color:var(--cyan);background:var(--cyan)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem;color:var(--muted);margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+
+  /* CIDR visualizer */
+  .cidr-grid{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;margin:10px 0}
+  .cidr-cell{aspect-ratio:1;background:#1a2548;border-radius:2px;transition:.3s;font-size:.55rem;color:#7588b3;display:flex;align-items:center;justify-content:center}
+  .cidr-cell.lit-public{background:var(--cyan);color:#001318}
+  .cidr-cell.lit-private{background:#a1a1aa;color:#1a1100}
+
+  .step-list{counter-reset:step;list-style:none;padding:0}
+  .step-list li{counter-increment:step;background:#0a1228;border:1px solid var(--line);padding:12px 14px 12px 50px;border-radius:8px;margin:8px 0;position:relative}
+  .step-list li::before{
+    content:counter(step);position:absolute;left:12px;top:50%;transform:translateY(-50%);
+    width:28px;height:28px;border-radius:50%;background:var(--accent);color:#1a1100;
+    display:flex;align-items:center;justify-content:center;font-weight:700
+  }
+
+  .quiz{background:#0a1228;border:1px solid var(--line);border-radius:8px;padding:14px;margin:14px 0}
+  .quiz .opt{display:block;background:#111a36;padding:10px 12px;border-radius:6px;margin:6px 0;cursor:pointer;border:1px solid var(--line)}
+  .quiz .opt:hover{background:#1a2548}
+  .quiz .opt.correct{background:#0d3320;border-color:var(--green)}
+  .quiz .opt.wrong{background:#3a1414;border-color:var(--red)}
+  .quiz .feedback{margin-top:8px;color:var(--muted);font-size:.9rem}
+
+  footer{padding:24px;text-align:center;color:var(--muted);border-top:1px solid var(--line);margin-top:40px}
+
+  /* keyframes for ambient glow */
+  @keyframes pulse{0%,100%{opacity:.6}50%{opacity:1}}
+  .pulse{animation:pulse 2s ease-in-out infinite}
+
+  /* request-flow animation labels */
+  .flow-step{
+    background:#0e1830;border-left:4px solid var(--accent);padding:8px 12px;
+    border-radius:6px;margin:6px 0;opacity:.45;transition:.3s
+  }
+  .flow-step.active{opacity:1;border-left-color:var(--green);background:#0d3320}
+
+  @media (max-width:720px){
+    .az{flex-direction:column}
+    header h1{font-size:1.5rem}
+    .anim-canvas{height:480px}
+    .node.user{top:20px;left:20px}
+    .node.s3{top:20px;right:20px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🌩️ AWS Networking — Hiểu sâu mô hình VPC từ con số 0</h1>
+  <p>Bài giảng tương tác có hình ảnh động · Dành cho người mới networking</p>
+</header>
+
+<nav class="toc">
+  <a href="#intro">0. Trước khi bắt đầu</a>
+  <a href="#region">1. Region & AZ</a>
+  <a href="#vpc">2. VPC</a>
+  <a href="#cidr">3. IP/CIDR</a>
+  <a href="#subnet">4. Subnet</a>
+  <a href="#design-deep" style="color:var(--accent2)">4B. Deep Dive Design 🎯</a>
+  <a href="#igw">5. Internet Gateway</a>
+  <a href="#route">6. Route Table</a>
+  <a href="#nat">7. NAT Gateway</a>
+  <a href="#sg">8. Security Group & NACL</a>
+  <a href="#lb">9. Load Balancer & Auto Scaling</a>
+  <a href="#vpce">10. VPC Endpoint</a>
+  <a href="#fullarch">11. Toàn cảnh & Mô phỏng</a>
+  <a href="#quiz">12. Quiz</a>
+</nav>
+
+<div class="container">
+
+<!-- ========== 0. INTRO ========== -->
+<section id="intro">
+  <h2>0. Trước khi bắt đầu — Networking là gì? Tại sao AWS lại phức tạp?</h2>
+  <p class="lead">Hãy tưởng tượng bạn mở một <b>văn phòng cho thuê</b> ở giữa thành phố lớn. Bạn không xây cả tòa nhà — bạn chỉ <i>thuê một tầng</i>, dựng vách ngăn để chia phòng, lắp cửa, lắp camera, thuê bảo vệ. AWS Networking chính là vậy: bạn thuê <b>một mảnh "mạng riêng"</b> trong hạ tầng khổng lồ của Amazon, rồi tự thiết kế bên trong.</p>
+
+  <div class="analogy">
+    <b>Ẩn dụ xuyên suốt bài:</b> Mỗi thành phần AWS = một bộ phận trong tòa nhà văn phòng.
+    <ul>
+      <li><b>Region</b> = thành phố (Singapore, Tokyo…)</li>
+      <li><b>Availability Zone</b> = tòa nhà riêng biệt trong thành phố</li>
+      <li><b>VPC</b> = tầng văn phòng bạn thuê</li>
+      <li><b>Subnet</b> = phòng trong tầng đó</li>
+      <li><b>Route Table</b> = bản đồ chỉ đường trong tòa nhà</li>
+      <li><b>Internet Gateway</b> = cửa chính ra đường lớn</li>
+      <li><b>NAT Gateway</b> = cửa hậu (chỉ ra, không cho vào)</li>
+      <li><b>Security Group</b> = bảo vệ ngay trước cửa từng phòng</li>
+      <li><b>NACL</b> = bảo vệ ngay cửa thang máy mỗi tầng</li>
+    </ul>
+  </div>
+
+  <div class="why">
+    <b>Vì sao phức tạp đến vậy?</b> Vì AWS phải phục vụ <i>mọi loại khách hàng</i>: từ blog cá nhân đến ngân hàng. Họ tách <b>"chuyện kết nối"</b> ra khỏi <b>"chuyện máy chủ"</b> để bạn tự lắp ráp đúng nhu cầu — giống như IKEA bán từng món gỗ thay vì bán nguyên căn nhà.
+  </div>
+</section>
+
+<!-- ========== 1. REGION & AZ ========== -->
+<section id="region">
+  <h2>1. Region & Availability Zone — Bản đồ vật lý của AWS</h2>
+  <p><b>Region</b> là một khu vực địa lý (ví dụ <code>ap-southeast-1</code> = Singapore). Bên trong mỗi Region có nhiều <b>Availability Zone (AZ)</b> — mỗi AZ là <i>một hoặc nhiều data center độc lập</i>, cách nhau vài km, có nguồn điện và mạng riêng.</p>
+
+  <div class="stage">
+    <svg viewBox="0 0 800 260" width="100%" style="max-height:260px">
+      <defs>
+        <radialGradient id="earth" cx="50%" cy="50%">
+          <stop offset="0%" stop-color="#1e3a8a"/>
+          <stop offset="100%" stop-color="#06091a"/>
+        </radialGradient>
+      </defs>
+      <rect width="800" height="260" fill="url(#earth)"/>
+      <!-- Region box -->
+      <rect x="80" y="50" width="640" height="170" rx="14" fill="rgba(255,153,0,.08)" stroke="#ff9900" stroke-dasharray="6 4"/>
+      <text x="100" y="75" fill="#ffb84d" font-size="14" font-weight="700">Region: ap-southeast-1 (Singapore)</text>
+      <!-- 3 AZs -->
+      <g>
+        <rect x="120" y="100" width="160" height="100" rx="10" fill="rgba(34,211,238,.12)" stroke="#22d3ee"/>
+        <text x="200" y="125" text-anchor="middle" fill="#22d3ee" font-size="13" font-weight="700">AZ-1a</text>
+        <text x="200" y="155" text-anchor="middle" fill="#cfe1ff" font-size="11">Data center A</text>
+        <circle cx="200" cy="180" r="6" fill="#22d3ee" class="pulse"/>
+      </g>
+      <g>
+        <rect x="320" y="100" width="160" height="100" rx="10" fill="rgba(34,211,238,.12)" stroke="#22d3ee"/>
+        <text x="400" y="125" text-anchor="middle" fill="#22d3ee" font-size="13" font-weight="700">AZ-1b</text>
+        <text x="400" y="155" text-anchor="middle" fill="#cfe1ff" font-size="11">Data center B</text>
+        <circle cx="400" cy="180" r="6" fill="#22d3ee" class="pulse"/>
+      </g>
+      <g>
+        <rect x="520" y="100" width="160" height="100" rx="10" fill="rgba(34,211,238,.12)" stroke="#22d3ee"/>
+        <text x="600" y="125" text-anchor="middle" fill="#22d3ee" font-size="13" font-weight="700">AZ-1c</text>
+        <text x="600" y="155" text-anchor="middle" fill="#cfe1ff" font-size="11">Data center C</text>
+        <circle cx="600" cy="180" r="6" fill="#22d3ee" class="pulse"/>
+      </g>
+      <!-- private fiber -->
+      <line x1="280" y1="150" x2="320" y2="150" stroke="#22c55e" stroke-width="2"/>
+      <line x1="480" y1="150" x2="520" y2="150" stroke="#22c55e" stroke-width="2"/>
+      <text x="400" y="240" text-anchor="middle" fill="#9aa7c7" font-size="11">Các AZ nối nhau bằng cáp quang riêng tốc độ cao, độ trễ &lt; 2ms</text>
+    </svg>
+  </div>
+
+  <div class="why">
+    <b>Vì sao có nhiều AZ?</b> Để chống thảm họa. Nếu data center A mất điện hoặc cháy, ứng dụng vẫn chạy ở AZ B/C. Đây là lý do tài liệu AWS luôn khuyên triển khai <b>tối thiểu 2 AZ</b>.
+  </div>
+
+  <div class="analogy">
+    <b>Ẩn dụ:</b> Region là thành phố Singapore. AZ là 3 tòa nhà ngân hàng cách nhau 10km. Nếu một tòa cháy, 2 tòa kia vẫn phục vụ khách. Cáp quang giữa các AZ = đường ngầm riêng giữa các tòa nhà.
+  </div>
+</section>
+
+<!-- ========== 2. VPC ========== -->
+<section id="vpc">
+  <h2>2. VPC (Virtual Private Cloud) — Mạng riêng ảo của bạn</h2>
+  <p class="lead">VPC là <b>mạng riêng</b> bạn tạo bên trong một Region. Nó là <i>"lãnh thổ"</i> mà bạn toàn quyền: tự chọn dải IP, tự vẽ subnet, tự đặt route, tự lắp firewall.</p>
+
+  <div class="stage">
+    <div class="vpc-box" style="min-height:140px">
+      <div class="vpc-label">VPC · 10.0.0.0/16 · Region ap-southeast-1</div>
+      <p style="color:#cfe1ff;margin:10px 0 0">Bên trong VPC, không gì có thể nhìn thấy bạn từ Internet — <b>trừ khi chính bạn mở cửa</b>. Mặc định: kín như hầm.</p>
+      <div style="margin-top:10px">
+        <span class="resource"><span class="dot"></span> Có IP riêng</span>
+        <span class="resource"><span class="dot"></span> Cách ly với VPC khác</span>
+        <span class="resource"><span class="dot"></span> Trải khắp các AZ trong Region</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="why">
+    <b>Vì sao cần VPC?</b> Trước khi có VPC (thời "EC2-Classic"), tất cả máy chủ AWS dùng chung một mạng phẳng — máy của bạn có thể bị máy của khách hàng khác "thấy". VPC ra đời để mỗi khách hàng có một <b>không gian địa chỉ IP riêng</b>, hoàn toàn cách ly.
+  </div>
+
+  <div class="analogy">
+    <b>Ẩn dụ:</b> AWS là một tòa cao ốc. VPC là <i>tầng văn phòng có khóa thẻ từ riêng</i>. Trong đó bạn muốn đặt bao nhiêu phòng (subnet), kê bao nhiêu bàn (EC2) là việc của bạn.
+  </div>
+</section>
+
+<!-- ========== 3. CIDR ========== -->
+<section id="cidr">
+  <h2>3. Địa chỉ IP & CIDR — Đọc <code>10.0.0.0/16</code> như thế nào?</h2>
+  <p>Địa chỉ IPv4 có 32 bit (4 số 0–255). <b>CIDR</b> (Classless Inter-Domain Routing) ghi dải IP dưới dạng <code>địa chỉ/số bit cố định</code>.</p>
+
+  <h3>Ví dụ: <code>10.0.0.0/16</code></h3>
+  <ul>
+    <li><b>/16</b> = 16 bit đầu cố định ⇒ <code>10.0.x.x</code> với x bất kỳ</li>
+    <li>Số IP khả dụng: 2<sup>32-16</sup> = <b>65 536</b> địa chỉ</li>
+    <li>Từ <code>10.0.0.0</code> đến <code>10.0.255.255</code></li>
+  </ul>
+
+  <h3>Bên trong VPC, bạn chia tiếp thành subnet nhỏ hơn:</h3>
+  <table>
+    <tr><th>Subnet</th><th>CIDR</th><th>Số IP</th><th>Vai trò</th></tr>
+    <tr><td>Public 1a</td><td><code>10.0.0.0/20</code></td><td>4 096</td><td>Public, AZ-1a</td></tr>
+    <tr><td>Public 1b</td><td><code>10.0.16.0/20</code></td><td>4 096</td><td>Public, AZ-1b</td></tr>
+    <tr><td>Private 1a</td><td><code>10.0.128.0/20</code></td><td>4 096</td><td>Private, AZ-1a</td></tr>
+    <tr><td>Private 1b</td><td><code>10.0.144.0/20</code></td><td>4 096</td><td>Private, AZ-1b</td></tr>
+  </table>
+
+  <div class="stage">
+    <p style="margin-top:0;color:var(--muted)">Trực quan hóa: mỗi ô = 1 nhóm 256 IP. VPC <code>10.0.0.0/16</code> có 256 ô.</p>
+    <div class="cidr-grid" id="cidrGrid"></div>
+    <div class="controls">
+      <button class="btn" onclick="paintCIDR('public')">🟦 Tô subnet Public</button>
+      <button class="btn ghost" onclick="paintCIDR('private')">⬜ Tô subnet Private</button>
+      <button class="btn ghost" onclick="paintCIDR('reset')">↺ Xóa</button>
+    </div>
+  </div>
+
+  <div class="why">
+    <b>Vì sao dùng dải <code>10.x.x.x</code>?</b> Đây là <b>dải IP riêng (private)</b> được chuẩn RFC 1918 dành cho mạng nội bộ — không định tuyến trên Internet. Nhờ đó hàng triệu công ty đều có thể dùng <code>10.0.0.0/16</code> mà không đụng nhau. Hai dải khác cũng riêng: <code>172.16.0.0/12</code> và <code>192.168.0.0/16</code>.
+  </div>
+
+  <div class="warn">
+    <b>Lưu ý quan trọng:</b> Mỗi subnet AWS "ăn mất" <b>5 IP</b> để dùng cho hệ thống (network address, VPC router, DNS, future use, broadcast). Một subnet <code>/28</code> (16 IP) chỉ còn lại 11 IP cho bạn dùng.
+  </div>
+</section>
+
+<!-- ========== 4. SUBNET ========== -->
+<section id="subnet">
+  <h2>4. Subnet — Chia mạng thành nhiều "phòng"</h2>
+  <p>Subnet là <b>một dải IP con</b> bên trong VPC, và <b>luôn nằm trong đúng một AZ</b>. Đây là điểm khác biệt lớn so với VPC (vốn trải khắp Region).</p>
+
+  <h3>Public Subnet vs Private Subnet — sự khác biệt nằm ở route table</h3>
+  <p>Về bản chất, <b>không có thuộc tính "public/private"</b> trên subnet. Một subnet được gọi là "public" khi <i>route table của nó có route đi ra Internet Gateway</i>. Đó là tất cả.</p>
+
+  <div class="stage">
+    <div class="vpc-box">
+      <div class="vpc-label">VPC · 10.0.0.0/16</div>
+      <div class="az">
+        <div class="az-col">
+          <h4>Availability Zone 1a</h4>
+          <div class="subnet public">
+            <div class="subnet-label">🌐 Public Subnet · 10.0.0.0/20</div>
+            <span class="resource lb"><span class="dot"></span> Load Balancer</span>
+            <span class="resource nat"><span class="dot"></span> NAT Gateway</span>
+          </div>
+          <div class="subnet private">
+            <div class="subnet-label">🔒 Private Subnet · 10.0.128.0/20</div>
+            <span class="resource ec2"><span class="dot"></span> EC2 App Server</span>
+            <span class="resource ec2"><span class="dot"></span> EC2 App Server</span>
+          </div>
+        </div>
+        <div class="az-col">
+          <h4>Availability Zone 1b</h4>
+          <div class="subnet public">
+            <div class="subnet-label">🌐 Public Subnet · 10.0.16.0/20</div>
+            <span class="resource lb"><span class="dot"></span> Load Balancer</span>
+            <span class="resource nat"><span class="dot"></span> NAT Gateway</span>
+          </div>
+          <div class="subnet private">
+            <div class="subnet-label">🔒 Private Subnet · 10.0.144.0/20</div>
+            <span class="resource ec2"><span class="dot"></span> EC2 App Server</span>
+            <span class="resource ec2"><span class="dot"></span> EC2 App Server</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="why">
+    <b>Vì sao tách Public và Private?</b> Đây là <b>nguyên tắc bảo mật cốt lõi</b>: cái gì cần lộ ra Internet (load balancer) thì để Public; cái gì chứa dữ liệu nhạy cảm (database, app server) thì giấu kín ở Private. Nếu hacker chiếm được load balancer, họ vẫn chưa thể trực tiếp gọi vào app server từ Internet.
+  </div>
+
+  <div class="analogy">
+    <b>Ẩn dụ:</b> Public Subnet = phòng tiếp tân (ai cũng có thể đến). Private Subnet = phòng kế toán (chỉ nhân viên đi qua tiếp tân mới vào được).
+  </div>
+</section>
+
+<!-- ========== 4B. PUBLIC/PRIVATE DEEP DIVE ========== -->
+<section id="design-deep">
+  <h2>4B. Thiết kế Public/Private Subnet — Tư duy của kỹ sư AWS chuyên nghiệp</h2>
+  <p class="lead">Mục 4 đã giới thiệu basic. Mục này <b>đào sâu hơn</b> — bạn sẽ học cách một AWS Network Engineer 5+ năm kinh nghiệm thiết kế production, và <b>lý do</b> đằng sau mỗi quyết định. Phương châm: <i>không có magic, mọi thứ đều có lý do.</i></p>
+
+  <h3>🎯 Sự thật cốt lõi — Phá định kiến</h3>
+  <div class="warn">
+    <b>Lầm tưởng phổ biến:</b> "Public Subnet là một loại subnet đặc biệt mà AWS tạo sẵn."<br/>
+    <b>Sự thật trần trụi:</b> AWS API <i>không có</i> field nào tên <code>isPublic</code> trên subnet. Một subnet trở nên public hay private hoàn toàn do <b>cách bạn cấu hình</b> 4 yếu tố sau. Đây là design có chủ đích — nó cho bạn linh hoạt vô hạn.
+  </div>
+
+  <table>
+    <tr><th>Yếu tố quyết định</th><th>Public</th><th>Private (có NAT)</th><th>Isolated</th></tr>
+    <tr>
+      <td><b>1. Route table</b><br/><span style="color:var(--muted);font-size:.85rem">⭐ Yếu tố lớn nhất</span></td>
+      <td><code>0.0.0.0/0 → igw-id</code></td>
+      <td><code>0.0.0.0/0 → nat-id</code></td>
+      <td>Chỉ có route <code>local</code></td>
+    </tr>
+    <tr>
+      <td><b>2. Auto-assign public IPv4</b></td>
+      <td>BẬT (true)</td>
+      <td>TẮT</td>
+      <td>TẮT</td>
+    </tr>
+    <tr>
+      <td><b>3. Public IP của resource</b></td>
+      <td>Có Public IP / EIP</td>
+      <td>Chỉ Private IP</td>
+      <td>Chỉ Private IP</td>
+    </tr>
+    <tr>
+      <td><b>4. Use case điển hình</b></td>
+      <td>ALB, NAT GW, Bastion</td>
+      <td>App server, EKS worker</td>
+      <td>RDS, ElastiCache, Secrets</td>
+    </tr>
+  </table>
+
+  <h3>🔬 Bóc tách giải phẫu — Đặt 2 loại subnet cạnh nhau</h3>
+
+  <div class="stage">
+    <svg viewBox="0 0 820 470" width="100%" style="max-height:540px">
+      <!-- LEFT: PUBLIC -->
+      <g>
+        <rect x="20" y="20" width="380" height="430" rx="14" fill="rgba(34,211,238,.08)" stroke="#22d3ee" stroke-width="2"/>
+        <text x="210" y="50" text-anchor="middle" fill="#22d3ee" font-size="16" font-weight="700">🌐 PUBLIC SUBNET</text>
+        <text x="210" y="68" text-anchor="middle" fill="#cfe1ff" font-size="11">10.0.0.0/20 · AZ-1a</text>
+
+        <!-- Route table -->
+        <rect x="40" y="86" width="340" height="92" rx="8" fill="rgba(0,0,0,.4)" stroke="#324b80"/>
+        <text x="50" y="104" fill="#ffd58a" font-size="11" font-weight="700">📋 Route Table</text>
+        <text x="50" y="124" fill="#cfe1ff" font-family="monospace" font-size="10">10.0.0.0/16    →  local</text>
+        <text x="50" y="144" fill="#22c55e" font-family="monospace" font-size="10" font-weight="700">0.0.0.0/0      →  igw-xxx   ⭐</text>
+        <text x="50" y="162" fill="#9aa7c7" font-size="9" font-style="italic">↑ DÒNG NÀY biến nó thành "public"</text>
+
+        <text x="50" y="200" fill="#a8c3ff" font-size="11" font-weight="700">🏠 Resources nên đặt ở đây:</text>
+        <rect x="50" y="210" width="320" height="34" rx="6" fill="rgba(34,197,94,.15)" stroke="#22c55e"/>
+        <text x="60" y="232" fill="#22c55e" font-size="11">🟢 Application Load Balancer</text>
+        <rect x="50" y="250" width="320" height="34" rx="6" fill="rgba(167,139,250,.15)" stroke="#a78bfa"/>
+        <text x="60" y="272" fill="#a78bfa" font-size="11">🚪 NAT Gateway (cần Public IP để dịch)</text>
+        <rect x="50" y="290" width="320" height="34" rx="6" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+        <text x="60" y="312" fill="#ff9900" font-size="11">🛡️ Bastion Host (jump server)</text>
+
+        <rect x="40" y="340" width="340" height="96" rx="6" fill="rgba(34,211,238,.08)" stroke="#22d3ee" stroke-dasharray="3 3"/>
+        <text x="50" y="360" fill="#22d3ee" font-size="11" font-weight="700">⚙️ Setting subnet</text>
+        <text x="50" y="378" fill="#cfe1ff" font-size="10">"Map public IPv4 on launch" = TRUE</text>
+        <text x="50" y="396" fill="#cfe1ff" font-size="10">→ EC2 mới tạo tự động có Public IP</text>
+        <text x="50" y="416" fill="#9aa7c7" font-size="10">Nhớ: Có Public IP CHƯA đủ — vẫn cần</text>
+        <text x="50" y="430" fill="#9aa7c7" font-size="10">route 0.0.0.0/0 → IGW (đó là yếu tố #1)</text>
+      </g>
+
+      <!-- RIGHT: PRIVATE -->
+      <g>
+        <rect x="420" y="20" width="380" height="430" rx="14" fill="rgba(161,161,170,.1)" stroke="#a1a1aa" stroke-width="2"/>
+        <text x="610" y="50" text-anchor="middle" fill="#d4d4d8" font-size="16" font-weight="700">🔒 PRIVATE SUBNET</text>
+        <text x="610" y="68" text-anchor="middle" fill="#cfe1ff" font-size="11">10.0.128.0/20 · AZ-1a</text>
+
+        <rect x="440" y="86" width="340" height="92" rx="8" fill="rgba(0,0,0,.4)" stroke="#324b80"/>
+        <text x="450" y="104" fill="#ffd58a" font-size="11" font-weight="700">📋 Route Table</text>
+        <text x="450" y="124" fill="#cfe1ff" font-family="monospace" font-size="10">10.0.0.0/16    →  local</text>
+        <text x="450" y="144" fill="#a78bfa" font-family="monospace" font-size="10" font-weight="700">0.0.0.0/0      →  nat-xxx   ⭐</text>
+        <text x="450" y="162" fill="#9aa7c7" font-size="9" font-style="italic">↑ DÒNG NÀY = chỉ ra một chiều</text>
+
+        <text x="450" y="200" fill="#a8c3ff" font-size="11" font-weight="700">🏠 Resources nên đặt ở đây:</text>
+        <rect x="450" y="210" width="320" height="34" rx="6" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+        <text x="460" y="232" fill="#ff9900" font-size="11">🖥️ App server / API backend</text>
+        <rect x="450" y="250" width="320" height="34" rx="6" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+        <text x="460" y="272" fill="#ff9900" font-size="11">⚙️ EKS / ECS worker nodes</text>
+        <rect x="450" y="290" width="320" height="34" rx="6" fill="rgba(167,139,250,.15)" stroke="#a78bfa"/>
+        <text x="460" y="312" fill="#a78bfa" font-size="11">🤖 Lambda gắn vào VPC</text>
+
+        <rect x="440" y="340" width="340" height="96" rx="6" fill="rgba(161,161,170,.1)" stroke="#a1a1aa" stroke-dasharray="3 3"/>
+        <text x="450" y="360" fill="#d4d4d8" font-size="11" font-weight="700">⚙️ Setting subnet</text>
+        <text x="450" y="378" fill="#cfe1ff" font-size="10">"Map public IPv4 on launch" = FALSE</text>
+        <text x="450" y="396" fill="#cfe1ff" font-size="10">→ EC2 mới chỉ có Private IP, không lộ ra ngoài</text>
+        <text x="450" y="416" fill="#9aa7c7" font-size="10">App vẫn ra Internet được (qua NAT) nhưng</text>
+        <text x="450" y="430" fill="#9aa7c7" font-size="10">Internet KHÔNG gọi vào trực tiếp được</text>
+      </g>
+
+      <!-- Bottom emphasis -->
+      <text x="410" y="465" text-anchor="middle" fill="#ffb84d" font-size="13" font-weight="700">⬆ Khác biệt bản chất chỉ là 1 dòng route table ⬆</text>
+    </svg>
+  </div>
+
+  <div class="why">
+    <b>Vì sao điều này quan trọng?</b> Khi hiểu "public/private" chỉ là cấu hình chứ không phải phép màu, bạn sẽ:
+    <ol>
+      <li><b>Debug nhanh:</b> EC2 không ra Internet? Check 4 yếu tố trên theo thứ tự.</li>
+      <li><b>Linh hoạt:</b> Biến private thành public chỉ bằng cách đổi route table — không cần tạo lại subnet.</li>
+      <li><b>Không lệ thuộc wizard:</b> Tự thiết kế bất cứ topology nào, kể cả không có nút "VPC and more".</li>
+    </ol>
+  </div>
+
+  <h3>🏛️ Mô hình 3-tier — Chuẩn vàng của production</h3>
+  <p>90% hệ thống production AWS dùng kiến trúc này. Nó tách <b>cái lộ ra ngoài</b>, <b>cái chạy logic</b>, và <b>cái chứa dữ liệu</b> ra 3 vùng riêng biệt — gọi là <b>defense in depth</b> (phòng thủ theo lớp).</p>
+
+  <div class="stage">
+    <svg viewBox="0 0 820 560" width="100%" style="max-height:620px">
+      <!-- Internet -->
+      <ellipse cx="100" cy="60" rx="60" ry="34" fill="#0e1830" stroke="#4f9eff" stroke-width="2"/>
+      <text x="100" y="65" text-anchor="middle" fill="#4f9eff" font-size="13" font-weight="700">🌍 Internet</text>
+
+      <!-- VPC outline -->
+      <rect x="200" y="20" width="600" height="520" rx="14" fill="rgba(30,58,138,.06)" stroke="#4f9eff" stroke-dasharray="6 4"/>
+      <text x="500" y="42" text-anchor="middle" fill="#a8c3ff" font-size="12" font-weight="700">VPC 10.0.0.0/16</text>
+
+      <!-- IGW -->
+      <rect x="220" y="60" width="100" height="36" rx="6" fill="rgba(79,158,255,.2)" stroke="#4f9eff"/>
+      <text x="270" y="83" text-anchor="middle" fill="#4f9eff" font-size="11" font-weight="700">🌐 IGW</text>
+
+      <!-- TIER 1 -->
+      <rect x="220" y="120" width="560" height="110" rx="10" fill="rgba(34,211,238,.08)" stroke="#22d3ee" stroke-width="2"/>
+      <text x="240" y="142" fill="#22d3ee" font-size="13" font-weight="700">Tier 1 · WEB · PUBLIC SUBNETS</text>
+      <text x="240" y="159" fill="#9aa7c7" font-size="10">Mục đích: tiếp khách Internet, không chứa logic ứng dụng. Càng "ngu" càng an toàn.</text>
+      <rect x="260" y="172" width="220" height="44" rx="6" fill="rgba(34,197,94,.2)" stroke="#22c55e"/>
+      <text x="370" y="194" text-anchor="middle" fill="#22c55e" font-size="12" font-weight="700">🟢 Application Load Balancer</text>
+      <text x="370" y="208" text-anchor="middle" fill="#cfe1ff" font-size="9">Chỉ forward, không thực thi code</text>
+      <rect x="500" y="172" width="220" height="44" rx="6" fill="rgba(167,139,250,.2)" stroke="#a78bfa"/>
+      <text x="610" y="194" text-anchor="middle" fill="#a78bfa" font-size="12" font-weight="700">🚪 NAT Gateway</text>
+      <text x="610" y="208" text-anchor="middle" fill="#cfe1ff" font-size="9">Cho app gọi outbound qua đây</text>
+
+      <!-- TIER 2 -->
+      <rect x="220" y="252" width="560" height="110" rx="10" fill="rgba(63,63,70,.3)" stroke="#a1a1aa" stroke-width="2"/>
+      <text x="240" y="274" fill="#d4d4d8" font-size="13" font-weight="700">Tier 2 · APP · PRIVATE SUBNETS (qua NAT)</text>
+      <text x="240" y="291" fill="#9aa7c7" font-size="10">Logic ứng dụng. Outbound qua NAT có thể log/monitor. Internet không vào trực tiếp.</text>
+      <rect x="260" y="304" width="160" height="44" rx="6" fill="rgba(255,153,0,.2)" stroke="#ff9900"/>
+      <text x="340" y="326" text-anchor="middle" fill="#ff9900" font-size="11">🖥️ EC2 / EKS Pod</text>
+      <text x="340" y="340" text-anchor="middle" fill="#cfe1ff" font-size="9">10.0.64.0/19</text>
+      <rect x="440" y="304" width="160" height="44" rx="6" fill="rgba(255,153,0,.2)" stroke="#ff9900"/>
+      <text x="520" y="326" text-anchor="middle" fill="#ff9900" font-size="11">🖥️ EC2 / EKS Pod</text>
+      <text x="520" y="340" text-anchor="middle" fill="#cfe1ff" font-size="9">10.0.96.0/19 (AZ-1b)</text>
+      <rect x="620" y="304" width="120" height="44" rx="6" fill="rgba(167,139,250,.2)" stroke="#a78bfa"/>
+      <text x="680" y="326" text-anchor="middle" fill="#a78bfa" font-size="11">🤖 Lambda</text>
+      <text x="680" y="340" text-anchor="middle" fill="#cfe1ff" font-size="9">VPC-attached</text>
+
+      <!-- TIER 3 -->
+      <rect x="220" y="384" width="560" height="140" rx="10" fill="rgba(239,68,68,.08)" stroke="#ef4444" stroke-width="2"/>
+      <text x="240" y="406" fill="#ef4444" font-size="13" font-weight="700">Tier 3 · DATA · ISOLATED SUBNETS (KHÔNG có Internet)</text>
+      <text x="240" y="423" fill="#9aa7c7" font-size="10">Dữ liệu nhạy cảm. Không có route 0.0.0.0/0 — kể cả qua NAT. Bảo mật cao nhất.</text>
+      <rect x="280" y="438" width="220" height="68" rx="6" fill="rgba(239,68,68,.18)" stroke="#ef4444"/>
+      <text x="390" y="460" text-anchor="middle" fill="#ef4444" font-size="13" font-weight="700">🗃️ RDS Primary</text>
+      <text x="390" y="478" text-anchor="middle" fill="#cfe1ff" font-size="10">10.0.200.0/24 · AZ-1a</text>
+      <text x="390" y="496" text-anchor="middle" fill="#9aa7c7" font-size="9">Ghi & đọc</text>
+      <rect x="520" y="438" width="220" height="68" rx="6" fill="rgba(239,68,68,.18)" stroke="#ef4444"/>
+      <text x="630" y="460" text-anchor="middle" fill="#ef4444" font-size="13" font-weight="700">🗃️ RDS Standby</text>
+      <text x="630" y="478" text-anchor="middle" fill="#cfe1ff" font-size="10">10.0.201.0/24 · AZ-1b</text>
+      <text x="630" y="496" text-anchor="middle" fill="#9aa7c7" font-size="9">Sync replica, failover sẵn sàng</text>
+
+      <!-- Allowed flows -->
+      <line x1="160" y1="60" x2="220" y2="78" stroke="#22c55e" stroke-width="2.5" marker-end="url(#arrG2)"/>
+      <line x1="270" y1="96" x2="270" y2="172" stroke="#22c55e" stroke-width="2.5" marker-end="url(#arrG2)"/>
+      <line x1="370" y1="216" x2="340" y2="304" stroke="#22c55e" stroke-width="2.5" marker-end="url(#arrG2)"/>
+      <line x1="340" y1="348" x2="390" y2="438" stroke="#22c55e" stroke-width="2.5" marker-end="url(#arrG2)"/>
+      <line x1="600" y1="326" x2="610" y2="216" stroke="#a78bfa" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arrP2)"/>
+
+      <!-- Forbidden direct -->
+      <path d="M 100,90 Q 120,300 280,475" stroke="#ef4444" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+      <text x="135" y="320" fill="#ef4444" font-size="22" font-weight="900">✗</text>
+      <text x="50" y="345" fill="#ef4444" font-size="9">Đường tấn công thẳng</text>
+      <text x="50" y="358" fill="#ef4444" font-size="9">vào DB → KHÔNG TỒN TẠI</text>
+
+      <defs>
+        <marker id="arrG2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 z" fill="#22c55e"/>
+        </marker>
+        <marker id="arrP2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 z" fill="#a78bfa"/>
+        </marker>
+      </defs>
+    </svg>
+    <div class="legend">
+      <span><i style="background:#22c55e"></i>Inbound traffic (user → app → DB)</span>
+      <span><i style="background:#a78bfa"></i>Outbound qua NAT (app gọi API ngoài)</span>
+      <span><i style="background:#ef4444"></i>Đường KHÔNG tồn tại (Internet → DB)</span>
+    </div>
+    <div class="controls">
+      <button class="btn" onclick="run3Tier('request')">▶ Chạy: Request hợp lệ đi qua 3 tier</button>
+      <button class="btn ghost" onclick="run3Tier('attack')">▶ Chạy: Hacker thử tấn công thẳng vào DB</button>
+    </div>
+    <div id="tierLog" style="margin-top:12px;min-height:1.4em"></div>
+  </div>
+
+  <div class="why">
+    <b>Vì sao 3 tier mà không phải 1 hay 2?</b> Đây là <b>defense in depth</b> — bảo mật theo lớp:
+    <ul>
+      <li>Hacker chiếm ALB → vẫn không có quyền chạy code (ALB chỉ forward gói tin, không thực thi).</li>
+      <li>Hacker chiếm EC2 app → vẫn không truy thẳng Internet được để exfil dữ liệu (chỉ qua NAT — có thể log và alert).</li>
+      <li>DB hoàn toàn cách ly → ngay cả khi malware vào EC2, không có đường đẩy data ra ngoài.</li>
+    </ul>
+    Mỗi lớp = 1 barrier. Kẻ tấn công phải vượt qua nhiều lớp, càng vượt sâu càng dễ bị phát hiện.
+  </div>
+
+  <h3>📐 CIDR Planning — Cấp phát IP như kiến trúc sư mạng</h3>
+  <p>Đây là bước <b>quan trọng nhất</b> trước khi tạo VPC. CIDR layout dở sẽ trả giá đắt: VPC peering bị overlap, không thể nối on-premise, hết IP cho EKS pods, không mở rộng được.</p>
+
+  <h4>Nguyên tắc 1 — Chọn dải đủ lớn nhưng không đụng người khác</h4>
+  <p>Dùng <code>10.0.0.0/16</code> hoặc <code>172.16.0.0/16</code>. <b>Tránh</b> <code>192.168.x.x</code> vì đó là dải Wi-Fi nhà — nhân viên VPN từ nhà sẽ trùng IP, không route được.</p>
+
+  <h4>Nguyên tắc 2 — Để dành ≥50% IP cho tương lai</h4>
+  <p>VPC <b>không thể thu nhỏ</b> CIDR. Hôm nay dùng hết /16, mai cần thêm môi trường → phải tạo VPC mới và peer lại — rất phiền và dễ trùng IP.</p>
+
+  <h4>Layout chuyên nghiệp cho VPC <code>10.0.0.0/16</code> (65 536 IP)</h4>
+
+  <div class="stage">
+    <svg viewBox="0 0 820 250" width="100%" style="max-height:260px">
+      <text x="20" y="22" fill="#cfe1ff" font-size="12" font-weight="700">10.0.0.0/16 — 65 536 địa chỉ tổng cộng</text>
+
+      <!-- Public 1a -->
+      <rect x="20" y="38" width="55" height="46" fill="rgba(34,211,238,.4)" stroke="#22d3ee"/>
+      <text x="47" y="62" text-anchor="middle" fill="#22d3ee" font-size="10">Pub 1a</text>
+      <text x="47" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/20</text>
+      <text x="47" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">10.0.0.0</text>
+      <text x="47" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">4096 IP</text>
+
+      <!-- Public 1b -->
+      <rect x="75" y="38" width="55" height="46" fill="rgba(34,211,238,.4)" stroke="#22d3ee"/>
+      <text x="102" y="62" text-anchor="middle" fill="#22d3ee" font-size="10">Pub 1b</text>
+      <text x="102" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/20</text>
+      <text x="102" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">10.0.16.0</text>
+      <text x="102" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">4096 IP</text>
+
+      <!-- Reserved Public future -->
+      <rect x="130" y="38" width="60" height="46" fill="rgba(34,211,238,.1)" stroke="#22d3ee" stroke-dasharray="3 2"/>
+      <text x="160" y="58" text-anchor="middle" fill="#22d3ee" font-size="9">Pub 1c</text>
+      <text x="160" y="70" text-anchor="middle" fill="#22d3ee" font-size="9">(reserved)</text>
+      <text x="160" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">/19</text>
+      <text x="160" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">8192 IP</text>
+
+      <!-- Private 1a -->
+      <rect x="190" y="38" width="100" height="46" fill="rgba(161,161,170,.4)" stroke="#a1a1aa"/>
+      <text x="240" y="62" text-anchor="middle" fill="#d4d4d8" font-size="10">Private App 1a</text>
+      <text x="240" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/19</text>
+      <text x="240" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">10.0.64.0</text>
+      <text x="240" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">8192 IP</text>
+
+      <!-- Private 1b -->
+      <rect x="290" y="38" width="100" height="46" fill="rgba(161,161,170,.4)" stroke="#a1a1aa"/>
+      <text x="340" y="62" text-anchor="middle" fill="#d4d4d8" font-size="10">Private App 1b</text>
+      <text x="340" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/19</text>
+      <text x="340" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">10.0.96.0</text>
+      <text x="340" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">8192 IP</text>
+
+      <!-- DB 1a -->
+      <rect x="390" y="38" width="50" height="46" fill="rgba(239,68,68,.4)" stroke="#ef4444"/>
+      <text x="415" y="62" text-anchor="middle" fill="#fca5a5" font-size="9">DB 1a</text>
+      <text x="415" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/24</text>
+      <text x="415" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">10.0.200</text>
+      <text x="415" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">256 IP</text>
+
+      <!-- DB 1b -->
+      <rect x="440" y="38" width="50" height="46" fill="rgba(239,68,68,.4)" stroke="#ef4444"/>
+      <text x="465" y="62" text-anchor="middle" fill="#fca5a5" font-size="9">DB 1b</text>
+      <text x="465" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/24</text>
+      <text x="465" y="100" text-anchor="middle" fill="#9aa7c7" font-size="8">10.0.201</text>
+      <text x="465" y="111" text-anchor="middle" fill="#9aa7c7" font-size="8">256 IP</text>
+
+      <!-- Reserved -->
+      <rect x="490" y="38" width="310" height="46" fill="rgba(255,184,77,.15)" stroke="#ffb84d" stroke-dasharray="4 2"/>
+      <text x="645" y="62" text-anchor="middle" fill="#ffb84d" font-size="11" font-weight="700">RESERVED — Để dành cho tương lai</text>
+      <text x="645" y="76" text-anchor="middle" fill="#cfe1ff" font-size="9">/17 còn dư</text>
+      <text x="645" y="100" text-anchor="middle" fill="#9aa7c7" font-size="9">10.0.128.0/17 — 32 768 IP</text>
+      <text x="645" y="111" text-anchor="middle" fill="#9aa7c7" font-size="9">EKS pods · VPN client · môi trường mới...</text>
+
+      <!-- Notes -->
+      <text x="20" y="150" fill="#cfe1ff" font-size="11" font-weight="700">💡 Vì sao layout này?</text>
+      <text x="20" y="168" fill="#9aa7c7" font-size="10">• Public chỉ chứa ALB + NAT → /20 (4096 IP) là quá đủ — không phí</text>
+      <text x="20" y="184" fill="#9aa7c7" font-size="10">• Private cần host hàng trăm pod EKS → /19 (8192 IP) — dùng được lâu dài</text>
+      <text x="20" y="200" fill="#9aa7c7" font-size="10">• DB tier chỉ vài instance → /24 (256 IP) tiết kiệm và đủ</text>
+      <text x="20" y="216" fill="#9aa7c7" font-size="10">• 50% còn lại để dành — KHÔNG dùng ngay → mai mốt thêm AZ-1c, EKS pod overflow, VPN clients...</text>
+      <text x="20" y="234" fill="#ffb84d" font-size="10" font-weight="700">⚠ Đây là sự khác biệt giữa thiết kế "vừa đủ" của junior và "có tầm nhìn" của senior</text>
+    </svg>
+  </div>
+
+  <div class="why">
+    <b>Mẹo của senior — quy ước IP có ý nghĩa:</b> Đặt octet thứ 2 = môi trường, octet thứ 3 = vai trò.
+    <ul>
+      <li><code>10.<b>0</b>.x.x</code> = production · <code>10.<b>1</b>.x.x</code> = staging · <code>10.<b>2</b>.x.x</code> = dev</li>
+      <li><code>10.0.<b>0-63</b>.x</code> = public · <code>10.0.<b>64-127</b>.x</code> = private app · <code>10.0.<b>200-255</b>.x</code> = data</li>
+    </ul>
+    Khi nhìn IP <code>10.0.65.42</code>, bạn biết ngay: <i>production · private app tier · AZ-1a</i>. Đây là một dạng "self-documenting infrastructure".
+  </div>
+
+  <h3>🧭 Decision Framework — "Resource này nên đặt ở subnet nào?"</h3>
+  <p>Khi thiết kế, hãy chạy qua cây quyết định 3 câu hỏi sau theo đúng thứ tự:</p>
+
+  <div class="stage">
+    <svg viewBox="0 0 820 400" width="100%" style="max-height:440px">
+      <!-- Q1 -->
+      <rect x="290" y="20" width="240" height="56" rx="10" fill="rgba(255,153,0,.15)" stroke="#ff9900" stroke-width="2"/>
+      <text x="410" y="44" text-anchor="middle" fill="#ffb84d" font-size="12" font-weight="700">Q1: Internet có cần</text>
+      <text x="410" y="62" text-anchor="middle" fill="#ffb84d" font-size="12" font-weight="700">gọi VÀO trực tiếp không?</text>
+
+      <line x1="350" y1="76" x2="200" y2="130" stroke="#22c55e" stroke-width="2"/>
+      <text x="255" y="100" fill="#22c55e" font-size="12" font-weight="700">CÓ</text>
+      <rect x="40" y="130" width="320" height="56" rx="10" fill="rgba(34,211,238,.15)" stroke="#22d3ee" stroke-width="2"/>
+      <text x="200" y="154" text-anchor="middle" fill="#22d3ee" font-size="13" font-weight="700">→ PUBLIC SUBNET</text>
+      <text x="200" y="173" text-anchor="middle" fill="#cfe1ff" font-size="10">ALB · NLB (internet-facing) · Bastion · NAT GW</text>
+
+      <line x1="470" y1="76" x2="620" y2="130" stroke="#ef4444" stroke-width="2"/>
+      <text x="555" y="100" fill="#ef4444" font-size="12" font-weight="700">KHÔNG</text>
+
+      <rect x="460" y="130" width="320" height="56" rx="10" fill="rgba(255,153,0,.15)" stroke="#ff9900" stroke-width="2"/>
+      <text x="620" y="154" text-anchor="middle" fill="#ffb84d" font-size="12" font-weight="700">Q2: Resource có cần GỌI RA</text>
+      <text x="620" y="172" text-anchor="middle" fill="#ffb84d" font-size="12" font-weight="700">Internet không?</text>
+
+      <line x1="560" y1="186" x2="430" y2="240" stroke="#22c55e" stroke-width="2"/>
+      <text x="475" y="215" fill="#22c55e" font-size="12" font-weight="700">CÓ</text>
+      <rect x="280" y="240" width="320" height="56" rx="10" fill="rgba(161,161,170,.25)" stroke="#a1a1aa" stroke-width="2"/>
+      <text x="440" y="264" text-anchor="middle" fill="#d4d4d8" font-size="13" font-weight="700">→ PRIVATE SUBNET (qua NAT)</text>
+      <text x="440" y="283" text-anchor="middle" fill="#cfe1ff" font-size="10">App · Worker · Crawler · Lambda VPC · EKS</text>
+
+      <line x1="700" y1="186" x2="700" y2="240" stroke="#ef4444" stroke-width="2"/>
+      <text x="713" y="215" fill="#ef4444" font-size="12" font-weight="700">KHÔNG</text>
+
+      <rect x="490" y="240" width="290" height="56" rx="10" fill="rgba(239,68,68,.15)" stroke="#ef4444" stroke-width="2"/>
+      <text x="635" y="264" text-anchor="middle" fill="#fca5a5" font-size="13" font-weight="700">→ ISOLATED SUBNET</text>
+      <text x="635" y="283" text-anchor="middle" fill="#cfe1ff" font-size="10">RDS · ElastiCache · Backend services nội bộ</text>
+
+      <!-- Bottom note -->
+      <rect x="40" y="330" width="740" height="56" rx="10" fill="rgba(255,184,77,.1)" stroke="#ffb84d" stroke-dasharray="3 3"/>
+      <text x="60" y="354" fill="#ffb84d" font-size="11" font-weight="700">💡 Câu hỏi ngầm Q4 (luôn áp dụng):</text>
+      <text x="60" y="372" fill="#cfe1ff" font-size="11">"Nếu component này bị hack, kẻ xấu thấy được data gì khác?" → giảm blast radius bằng cách tách subnet.</text>
+    </svg>
+  </div>
+
+  <h4>🎮 Tự thử: chọn loại resource và xem nó nên ở đâu</h4>
+  <div class="stage">
+    <div class="controls" style="margin-top:0">
+      <button class="btn ghost" onclick="placeRes('alb')">Application Load Balancer</button>
+      <button class="btn ghost" onclick="placeRes('ec2web')">EC2 web/API server</button>
+      <button class="btn ghost" onclick="placeRes('worker')">Background worker</button>
+      <button class="btn ghost" onclick="placeRes('rds')">RDS Database</button>
+      <button class="btn ghost" onclick="placeRes('redis')">ElastiCache Redis</button>
+      <button class="btn ghost" onclick="placeRes('bastion')">Bastion Host</button>
+      <button class="btn ghost" onclick="placeRes('nat')">NAT Gateway</button>
+      <button class="btn ghost" onclick="placeRes('lambda')">Lambda (chỉ gọi DB)</button>
+    </div>
+    <div id="resAnswer" style="margin-top:14px;padding:14px;background:#0a1228;border-radius:8px;border:1px solid var(--line);min-height:90px;color:var(--muted)">
+      Bấm một resource bên trên để xem nên đặt ở subnet nào và <b>vì sao</b>.
+    </div>
+  </div>
+
+  <h3>⚠️ 7 sai lầm chết người mà junior thường mắc</h3>
+
+  <div class="warn">
+    <b>❌ Sai lầm 1: Đặt RDS Database vào Public Subnet "cho dễ kết nối từ máy local"</b><br/>
+    Một trong những nguyên nhân hàng đầu gây leak dữ liệu — Shodan scan có hàng triệu DB lộ ra Internet.<br/>
+    <b>✅ Đúng:</b> RDS ở Isolated Subnet. Truy cập local thông qua <i>SSM Session Manager</i> (port forwarding) hoặc <i>Bastion + SSM</i>, không bao giờ mở DB ra Internet.
+  </div>
+
+  <div class="warn">
+    <b>❌ Sai lầm 2: Một NAT Gateway duy nhất phục vụ tất cả AZ</b><br/>
+    Tiết kiệm ~$32/tháng nhưng đánh đổi <i>HA của toàn bộ private subnet</i>. AZ chứa NAT chết → app ở các AZ khác mất Internet ngay (không update được, không gọi API ngoài được).<br/>
+    <b>✅ Đúng:</b> 1 NAT Gateway per AZ. Mỗi private subnet có route trỏ về NAT trong AZ của chính nó.
+  </div>
+
+  <div class="warn">
+    <b>❌ Sai lầm 3: Chia subnet quá nhỏ (vd /28) rồi hết IP</b><br/>
+    /28 chỉ có <b>11 IP usable</b> (16 - 5 reserved). EKS pods + service ENIs ăn IP rất nhanh — một pod = 1 IP.<br/>
+    <b>✅ Đúng:</b> Tối thiểu /24 cho subnet workload nhỏ, /20 hoặc /19 cho EKS cluster.
+  </div>
+
+  <div class="warn">
+    <b>❌ Sai lầm 4: Security Group inbound 0.0.0.0/0 trên port 22 / 3389</b><br/>
+    Bot quét SSH 24/7 — chỉ vài giờ là có brute-force. Đây là lỗ hổng số 1 trong các CIS audit.<br/>
+    <b>✅ Đúng:</b> Dùng <i>SSM Session Manager</i> (không cần SSH inbound). Nếu vẫn cần SSH, giới hạn source = office IP / VPN CIDR.
+  </div>
+
+  <div class="warn">
+    <b>❌ Sai lầm 5: Quên associate route table</b><br/>
+    Subnet mới mặc định gắn vào <i>main route table</i>. Nếu main không có route ra IGW, "public subnet" của bạn vẫn không public được — debug rất khó vì mọi thứ trông đúng.<br/>
+    <b>✅ Đúng:</b> Tạo custom route table cho mỗi tier (Public RT, Private RT, DB RT) và <i>explicit associate</i>.
+  </div>
+
+  <div class="warn">
+    <b>❌ Sai lầm 6: Dùng <code>192.168.0.0/16</code> cho VPC</b><br/>
+    Wi-Fi nhà thường dùng <code>192.168.1.0/24</code>. Khi nhân viên VPN từ nhà → trùng IP, không route được → bug khó tìm.<br/>
+    <b>✅ Đúng:</b> Dùng <code>10.x.x.x</code>. Quy ước rõ <code>10.0/16</code> = prod, <code>10.1/16</code> = staging…
+  </div>
+
+  <div class="warn">
+    <b>❌ Sai lầm 7: Không bật VPC Flow Logs</b><br/>
+    Khi sự cố xảy ra (incident, leak, abnormal traffic), không có log = mù tịt, không thể forensics.<br/>
+    <b>✅ Đúng:</b> Bật Flow Logs ngay từ ngày đầu, đẩy về S3 hoặc CloudWatch. Chi phí thấp, giá trị cực lớn khi có sự cố.
+  </div>
+
+  <h3>✅ Production Checklist của Senior Engineer</h3>
+  <div class="stage" style="background:#0a1f12;border:1px solid var(--green)">
+    <table style="background:transparent">
+      <tr><th style="background:#0d3320;width:50px">✓</th><th style="background:#0d3320">Hạng mục bắt buộc trước khi go-live</th></tr>
+      <tr><td>☐</td><td>Tối thiểu <b>2 AZ</b> cho mọi tier (HA cơ bản)</td></tr>
+      <tr><td>☐</td><td><b>1 NAT Gateway per AZ</b> — không single point of failure</td></tr>
+      <tr><td>☐</td><td>3 tier rõ ràng: Public · Private · Isolated, mỗi tier có route table riêng</td></tr>
+      <tr><td>☐</td><td>CIDR đã <b>để dành ≥50%</b> cho tương lai (EKS, môi trường mới)</td></tr>
+      <tr><td>☐</td><td><b>VPC Flow Logs</b> bật, đẩy về S3 hoặc CloudWatch</td></tr>
+      <tr><td>☐</td><td><b>Gateway Endpoint</b> cho S3 và DynamoDB (miễn phí, tiết kiệm phí NAT)</td></tr>
+      <tr><td>☐</td><td>Security Group <b>tham chiếu SG khác</b>, không hardcode IP</td></tr>
+      <tr><td>☐</td><td>Không có port quản trị (22, 3389) mở 0.0.0.0/0 — dùng SSM Session Manager</td></tr>
+      <tr><td>☐</td><td>Database <b>không bao giờ</b> ở Public Subnet, kể cả tạm thời</td></tr>
+      <tr><td>☐</td><td>Tag mọi resource (<code>Environment</code>, <code>Owner</code>, <code>CostCenter</code>) để quản lý cost</td></tr>
+      <tr><td>☐</td><td><b>NACL</b> backup ở tier Data làm phòng tuyến phụ stateless</td></tr>
+      <tr><td>☐</td><td>Đã chạy <b>Reachability Analyzer</b> verify path đúng kỳ vọng</td></tr>
+    </table>
+  </div>
+
+  <div class="analogy">
+    <b>Tổng kết tư duy senior — 3 câu hỏi luôn tự hỏi:</b>
+    <ol>
+      <li><b>Blast radius:</b> "Nếu component này bị tấn công, kẻ xấu chạm được những gì khác?"</li>
+      <li><b>HA:</b> "Nếu AZ này chết bây giờ, ứng dụng có còn chạy không?"</li>
+      <li><b>Scale:</b> "6 tháng sau khi traffic gấp đôi, có chỗ để mở rộng không?"</li>
+    </ol>
+    Mỗi quyết định kiến trúc trả lời được cả 3 câu = thiết kế chuyên nghiệp.
+  </div>
+</section>
+
+<!-- ========== 5. IGW ========== -->
+<section id="igw">
+  <h2>5. Internet Gateway (IGW) — Cửa chính ra Internet</h2>
+  <p>IGW là một thành phần <b>gắn vào VPC</b> (chỉ một cái duy nhất cho mỗi VPC) cho phép <b>traffic 2 chiều</b> giữa VPC và Internet công cộng.</p>
+
+  <div class="stage">
+    <svg viewBox="0 0 700 200" width="100%" style="max-height:200px">
+      <!-- internet cloud -->
+      <ellipse cx="100" cy="100" rx="70" ry="40" fill="#0e1830" stroke="#4f9eff" stroke-width="2"/>
+      <text x="100" y="105" text-anchor="middle" fill="#4f9eff" font-size="14" font-weight="700">🌍 Internet</text>
+      <!-- IGW -->
+      <rect x="270" y="70" width="120" height="60" rx="8" fill="rgba(79,158,255,.18)" stroke="#4f9eff" stroke-width="2"/>
+      <text x="330" y="95" text-anchor="middle" fill="#4f9eff" font-size="13" font-weight="700">Internet</text>
+      <text x="330" y="115" text-anchor="middle" fill="#4f9eff" font-size="13" font-weight="700">Gateway</text>
+      <!-- VPC -->
+      <rect x="490" y="40" width="180" height="120" rx="8" fill="rgba(30,58,138,.2)" stroke="#4f9eff" stroke-dasharray="5 3"/>
+      <text x="580" y="60" text-anchor="middle" fill="#a8c3ff" font-size="12">VPC 10.0.0.0/16</text>
+      <rect x="510" y="80" width="140" height="60" rx="6" fill="rgba(34,211,238,.15)" stroke="#22d3ee"/>
+      <text x="580" y="115" text-anchor="middle" fill="#22d3ee" font-size="12">Public Subnet</text>
+      <!-- arrows -->
+      <line x1="170" y1="100" x2="270" y2="100" stroke="#22c55e" stroke-width="2" marker-end="url(#arr)"/>
+      <line x1="390" y1="100" x2="490" y2="100" stroke="#22c55e" stroke-width="2" marker-end="url(#arr)"/>
+      <defs>
+        <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 z" fill="#22c55e"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+
+  <h3>IGW làm hai việc rất quan trọng:</h3>
+  <ol>
+    <li><b>Định tuyến</b> traffic giữa VPC và Internet (route <code>0.0.0.0/0 → igw-id</code>)</li>
+    <li><b>NAT 1-1</b>: Dịch giữa địa chỉ IP private của EC2 (vd <code>10.0.0.5</code>) và Public IP / Elastic IP (vd <code>54.179.10.20</code>) mà Internet thấy được</li>
+  </ol>
+
+  <div class="why">
+    <b>Vì sao phải có thứ này, không thể "kết nối thẳng"?</b> Vì IP private (<code>10.x.x.x</code>) <i>không tồn tại trên Internet</i>. Một router ngoài Internet nhận gói tin gửi đến <code>10.0.0.5</code> sẽ không biết nó ở đâu. IGW = "phiên dịch viên" giữa thế giới private và public.
+  </div>
+
+  <div class="warn">
+    <b>Quan trọng:</b> Có IGW <i>chưa đủ</i> để EC2 ra Internet. Bạn cần đủ <b>3 điều kiện</b>:
+    <ol>
+      <li>VPC có IGW gắn vào</li>
+      <li>Subnet có route <code>0.0.0.0/0 → igw-id</code> (đây mới là cái biến nó thành "public")</li>
+      <li>EC2 phải có Public IP hoặc Elastic IP</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ========== 6. ROUTE TABLE ========== -->
+<section id="route">
+  <h2>6. Route Table — GPS của mạng</h2>
+  <p>Mỗi gói tin đi ra khỏi máy ảo đều phải hỏi route table: <i>"Đích đến là X, tao đi đường nào?"</i>. Route table là <b>danh sách "destination → target"</b>, đọc từ dòng cụ thể nhất đến chung nhất.</p>
+
+  <h3>Route table của <span style="color:var(--cyan)">Public Subnet</span></h3>
+  <table>
+    <tr><th>Destination</th><th>Target</th><th>Ý nghĩa</th></tr>
+    <tr><td><code>10.0.0.0/16</code></td><td>local</td><td>Đi trong VPC: AWS tự xử lý</td></tr>
+    <tr><td><code>0.0.0.0/0</code></td><td><code>igw-id</code></td><td>Mọi địa chỉ khác → ra IGW (Internet)</td></tr>
+  </table>
+
+  <h3>Route table của <span style="color:#a1a1aa">Private Subnet</span></h3>
+  <table>
+    <tr><th>Destination</th><th>Target</th><th>Ý nghĩa</th></tr>
+    <tr><td><code>10.0.0.0/16</code></td><td>local</td><td>Đi trong VPC</td></tr>
+    <tr><td><code>0.0.0.0/0</code></td><td><code>nat-gateway-id</code></td><td>Mọi địa chỉ khác → qua NAT (chỉ ra ngoài, không cho vào)</td></tr>
+    <tr><td><code>pl-s3</code></td><td><code>vpce-s3</code></td><td>Đến S3 → đi qua VPC Endpoint (đường nội bộ AWS)</td></tr>
+  </table>
+
+  <div class="why">
+    <b>Vì sao route <code>local</code> không xóa được?</b> Đây là route hệ thống do AWS thêm tự động cho mọi VPC. Nó đảm bảo các subnet trong cùng VPC luôn nói chuyện được với nhau. Bạn không thể xóa hay sửa nó.
+  </div>
+
+  <div class="analogy">
+    <b>Ẩn dụ:</b> Route table = bảng chỉ dẫn ở sảnh thang máy.
+    <ul>
+      <li>"Đi trong tòa này" → bấm thang máy nội bộ</li>
+      <li>"Ra đường lớn" → đi cửa chính (IGW)</li>
+      <li>"Ra đường lớn, nhưng kín đáo" → đi cửa hậu (NAT)</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ========== 7. NAT ========== -->
+<section id="nat">
+  <h2>7. NAT Gateway — Cửa hậu một chiều ra Internet</h2>
+  <p class="lead">EC2 trong Private Subnet cần tải gói update, gọi API bên ngoài… nhưng <b>không được phép cho Internet gọi vào</b>. NAT Gateway giải quyết đúng vấn đề này.</p>
+
+  <div class="stage">
+    <div class="anim-canvas" id="natCanvas">
+      <div class="node ec2a" style="top:60%">
+        <span class="ico">🖥️</span>EC2<br/><small>10.0.128.5</small>
+      </div>
+      <div class="node nat" style="top:30%;right:auto;left:50%;transform:translateX(-50%)">
+        <span class="ico">🚪</span>NAT GW<br/><small>54.179.10.20</small>
+      </div>
+      <div class="node user" style="top:10%;left:auto;right:30px">
+        <span class="ico">🌍</span>Internet<br/><small>api.github.com</small>
+      </div>
+      <div class="packet" id="natPacket"></div>
+    </div>
+    <div class="controls">
+      <button class="btn" onclick="runNATAnim('out')">▶ EC2 gọi ra GitHub (cho phép)</button>
+      <button class="btn ghost" onclick="runNATAnim('in')">▶ Internet gọi thẳng vào EC2 (chặn)</button>
+    </div>
+    <div id="natLog" style="margin-top:10px;color:var(--muted);font-size:.9rem;min-height:1.3em"></div>
+  </div>
+
+  <h3>Cách NAT hoạt động (rất giống router Wi-Fi nhà bạn)</h3>
+  <ol>
+    <li>EC2 (<code>10.0.128.5</code>) gửi gói tin tới <code>140.82.121.4</code> (GitHub)</li>
+    <li>Route table chỉ: <code>0.0.0.0/0 → nat-gw</code></li>
+    <li>NAT Gateway <b>thay địa chỉ nguồn</b> từ <code>10.0.128.5</code> thành <code>54.179.10.20</code> (Elastic IP của NAT)</li>
+    <li>GitHub trả lời về <code>54.179.10.20</code></li>
+    <li>NAT <b>nhớ</b> trong bảng "ai đã hỏi gì" → chuyển trả lời đúng về EC2 <code>10.0.128.5</code></li>
+  </ol>
+
+  <div class="why">
+    <b>Vì sao "một chiều"?</b> Vì NAT chỉ chuyển traffic <b>theo phản hồi</b> cho cuộc kết nối do EC2 chủ động bắt đầu. Nếu một kẻ trên Internet thử gửi gói tin "không mời mà đến" tới <code>54.179.10.20</code>, NAT không biết chuyển cho EC2 nào ⇒ vứt gói tin.
+  </div>
+
+  <div class="why">
+    <b>Vì sao nên đặt NAT ở mỗi AZ?</b> Vì NAT Gateway sống trong <i>một AZ</i>. Nếu AZ-1a chết và NAT của bạn cũng ở 1a, thì EC2 ở AZ-1b <i>vẫn không ra Internet được</i> dù bản thân nó ổn. Đặt mỗi AZ một NAT = chịu lỗi tốt hơn.
+  </div>
+
+  <div class="warn">
+    <b>Tiền:</b> NAT Gateway tính phí <b>theo giờ + theo GB</b> đi qua. Đây là một trong những thành phần "vô hình" tốn tiền nhất AWS. Khi học/test, nhớ <i>xóa</i> sau khi xong.
+  </div>
+</section>
+
+<!-- ========== 8. SECURITY GROUP & NACL ========== -->
+<section id="sg">
+  <h2>8. Security Group & NACL — Hai lớp tường lửa</h2>
+  <p>AWS có <b>2 lớp lọc traffic</b>, hoạt động ở 2 cấp khác nhau:</p>
+
+  <table>
+    <tr><th></th><th>Security Group (SG)</th><th>Network ACL (NACL)</th></tr>
+    <tr><td><b>Cấp</b></td><td>Gắn vào ENI (network interface) của instance</td><td>Gắn vào subnet</td></tr>
+    <tr><td><b>Trạng thái</b></td><td><b>Stateful</b>: nếu cho gói tin vào, gói trả lời tự động được phép ra</td><td><b>Stateless</b>: phải khai báo cả 2 chiều</td></tr>
+    <tr><td><b>Rule</b></td><td>Chỉ <i>allow</i></td><td>Có cả <i>allow</i> và <i>deny</i>, đánh số thứ tự</td></tr>
+    <tr><td><b>Default</b></td><td>Chặn hết inbound, mở hết outbound</td><td>Mở hết cả 2 chiều</td></tr>
+  </table>
+
+  <h3>Ví dụ Security Group cho EC2 App Server</h3>
+  <table>
+    <tr><th>Source</th><th>Protocol</th><th>Port</th><th>Ý nghĩa</th></tr>
+    <tr><td>sg-loadbalancer</td><td>TCP</td><td>80</td><td>Chỉ cho LB gọi vào port 80</td></tr>
+    <tr><td>sg-loadbalancer</td><td>TCP</td><td>8080</td><td>Health check từ LB</td></tr>
+  </table>
+
+  <div class="why">
+    <b>Vì sao "Source" là sg-loadbalancer chứ không phải IP?</b> Vì IP của LB có thể đổi (LB scale lên/xuống). Tham chiếu theo SG-id là <i>cách an toàn và bền vững</i> nhất: "ai mang thẻ SG này thì cho vào", không cần biết IP.
+  </div>
+
+  <div class="analogy">
+    <b>Ẩn dụ 2 lớp bảo vệ:</b>
+    <ul>
+      <li><b>NACL</b> = bảo vệ ở cửa sảnh chung (xét cả người vào lẫn người ra). Khắt khe nhưng "không nhớ mặt".</li>
+      <li><b>Security Group</b> = bảo vệ riêng từng phòng (nhớ mặt: nếu đã cho khách vào, lúc khách đi ra không cần xét lại).</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ========== 9. LB + ASG ========== -->
+<section id="lb">
+  <h2>9. Load Balancer & Auto Scaling — Phân tải và co giãn</h2>
+  <p><b>Application Load Balancer (ALB)</b> là một dịch vụ AWS đặt ở Public Subnet, nhận traffic từ Internet rồi <b>phân chia đều</b> cho các EC2 đang khỏe mạnh ở Private Subnet.</p>
+
+  <p><b>Auto Scaling Group (ASG)</b> là <i>quy tắc nuôi/xóa EC2 tự động</i>: bạn khai báo "tối thiểu 2, tối đa 10, mục tiêu CPU 50%" — ASG tự thêm/giảm máy.</p>
+
+  <div class="stage">
+    <svg viewBox="0 0 700 280" width="100%" style="max-height:280px">
+      <!-- Internet -->
+      <ellipse cx="60" cy="140" rx="40" ry="30" fill="#0e1830" stroke="#4f9eff"/>
+      <text x="60" y="145" text-anchor="middle" fill="#4f9eff" font-size="11">🌍 User</text>
+      <!-- LB -->
+      <rect x="180" y="100" width="120" height="80" rx="10" fill="rgba(34,197,94,.15)" stroke="#22c55e" stroke-width="2"/>
+      <text x="240" y="135" text-anchor="middle" fill="#22c55e" font-size="13" font-weight="700">🟢 ALB</text>
+      <text x="240" y="155" text-anchor="middle" fill="#cfe1ff" font-size="11">Phân tải</text>
+      <!-- Targets -->
+      <rect x="400" y="30" width="100" height="50" rx="8" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+      <text x="450" y="60" text-anchor="middle" fill="#ff9900" font-size="11">EC2-1 (1a)</text>
+      <rect x="400" y="120" width="100" height="50" rx="8" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+      <text x="450" y="150" text-anchor="middle" fill="#ff9900" font-size="11">EC2-2 (1b)</text>
+      <rect x="400" y="210" width="100" height="50" rx="8" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+      <text x="450" y="240" text-anchor="middle" fill="#ff9900" font-size="11">EC2-3 (1a)</text>
+      <!-- arrows -->
+      <line x1="100" y1="140" x2="180" y2="140" stroke="#22c55e" stroke-width="2" marker-end="url(#arr2)"/>
+      <line x1="300" y1="140" x2="400" y2="55" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arr2)"/>
+      <line x1="300" y1="140" x2="400" y2="145" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arr2)"/>
+      <line x1="300" y1="140" x2="400" y2="235" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arr2)"/>
+      <!-- ASG dashed border -->
+      <rect x="380" y="10" width="140" height="270" rx="14" fill="none" stroke="#a78bfa" stroke-dasharray="6 4"/>
+      <text x="450" y="28" text-anchor="middle" fill="#a78bfa" font-size="11" font-weight="700">Auto Scaling Group</text>
+      <defs>
+        <marker id="arr2" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 z" fill="#22c55e"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+
+  <h3>Health check — vì sao quan trọng?</h3>
+  <p>Mỗi vài giây, ALB tự gọi <code>GET /health</code> đến mỗi EC2. Nếu EC2 trả lời "OK" → tiếp tục gửi traffic. Nếu lỗi → ALB <b>đánh dấu unhealthy</b>, ngừng gửi traffic, đồng thời ASG sẽ <i>khai tử và thay máy mới</i>.</p>
+
+  <div class="why">
+    <b>Vì sao tách LB ra Public Subnet, EC2 ở Private?</b> Vì chỉ có LB cần "tiếp khách" từ Internet. EC2 chỉ cần nhận traffic từ LB nội bộ — chúng <i>không cần Public IP</i>, không cần lộ ra ngoài. Đây là kiến trúc <b>"defense in depth"</b>: tấn công phải vượt qua nhiều lớp.
+  </div>
+</section>
+
+<!-- ========== 10. VPC ENDPOINT ========== -->
+<section id="vpce">
+  <h2>10. VPC Endpoint — Đường tắt nội bộ tới các dịch vụ AWS</h2>
+  <p>EC2 ở Private Subnet muốn truy cập <b>S3</b> (lưu trữ) hoặc <b>DynamoDB</b>. Cách "ngây thơ" là đi qua NAT → ra Internet → quay lại AWS. Vừa tốn tiền vừa không an toàn (rời khỏi mạng AWS).</p>
+
+  <p><b>VPC Endpoint</b> tạo một đường tắt <i>hoàn toàn nội bộ</i>: traffic không bao giờ rời khỏi mạng AWS.</p>
+
+  <div class="stage">
+    <svg viewBox="0 0 700 220" width="100%" style="max-height:220px">
+      <!-- private subnet -->
+      <rect x="40" y="60" width="180" height="120" rx="10" fill="rgba(63,63,70,.3)" stroke="#a1a1aa"/>
+      <text x="130" y="80" text-anchor="middle" fill="#d4d4d8" font-size="12">Private Subnet</text>
+      <rect x="80" y="100" width="100" height="60" rx="6" fill="rgba(255,153,0,.15)" stroke="#ff9900"/>
+      <text x="130" y="135" text-anchor="middle" fill="#ff9900" font-size="11">EC2</text>
+
+      <!-- VPC Endpoint -->
+      <rect x="290" y="80" width="120" height="80" rx="10" fill="rgba(34,211,238,.15)" stroke="#22d3ee"/>
+      <text x="350" y="115" text-anchor="middle" fill="#22d3ee" font-size="12" font-weight="700">VPC Endpoint</text>
+      <text x="350" y="135" text-anchor="middle" fill="#cfe1ff" font-size="10">(Gateway)</text>
+
+      <!-- S3 -->
+      <rect x="490" y="80" width="160" height="80" rx="10" fill="rgba(34,211,238,.1)" stroke="#22d3ee"/>
+      <text x="570" y="115" text-anchor="middle" fill="#22d3ee" font-size="12">📦 Amazon S3</text>
+      <text x="570" y="135" text-anchor="middle" fill="#9aa7c7" font-size="10">(không qua Internet)</text>
+
+      <line x1="180" y1="130" x2="290" y2="120" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr3)"/>
+      <line x1="410" y1="120" x2="490" y2="120" stroke="#22d3ee" stroke-width="2" marker-end="url(#arr3)"/>
+      <defs>
+        <marker id="arr3" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 z" fill="#22d3ee"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+
+  <h3>Hai loại Endpoint:</h3>
+  <ul>
+    <li><b>Gateway Endpoint</b> (miễn phí): chỉ cho S3 và DynamoDB. Hoạt động bằng cách <i>thêm route vào route table</i>.</li>
+    <li><b>Interface Endpoint</b> (PrivateLink, có phí): cho hầu hết dịch vụ AWS khác. Hoạt động bằng cách tạo <i>ENI có IP private</i> trong subnet của bạn.</li>
+  </ul>
+
+  <div class="why">
+    <b>Vì sao quan trọng?</b> 3 lý do: <b>(1)</b> tiết kiệm phí NAT (S3 traffic của app lớn có thể tốn $$$$/tháng). <b>(2)</b> Bảo mật: dữ liệu không rời mạng AWS. <b>(3)</b> Cho phép EC2 hoàn toàn không có internet vẫn dùng được S3.
+  </div>
+</section>
+
+<!-- ========== 11. FULL ARCH ========== -->
+<section id="fullarch">
+  <h2>11. Toàn cảnh kiến trúc & Mô phỏng request thực tế</h2>
+  <p class="lead">Đây chính là sơ đồ trong tài liệu AWS bạn gửi. Hãy bấm các nút để <b>xem từng bước</b> một request đi từ user đến database.</p>
+
+  <div class="stage">
+    <div class="anim-canvas" id="fullCanvas" style="height:480px">
+      <!-- User -->
+      <div class="node user"><span class="ico">👤</span>User<br/><small>Browser</small></div>
+      <!-- IGW -->
+      <div class="node igw" style="top:30px"><span class="ico">🌐</span>Internet<br/>Gateway</div>
+      <!-- LB (top center) -->
+      <div class="node lb" style="top:140px"><span class="ico">🟢</span>ALB<br/><small>Public Subnet</small></div>
+      <!-- EC2 -->
+      <div class="node ec2a" style="bottom:60px"><span class="ico">🖥️</span>EC2-1a<br/><small>10.0.128.5</small></div>
+      <div class="node ec2b" style="bottom:60px"><span class="ico">🖥️</span>EC2-1b<br/><small>10.0.144.5</small></div>
+      <!-- NAT (right) -->
+      <div class="node nat"><span class="ico">🚪</span>NAT GW<br/><small>54.179.10.20</small></div>
+      <!-- S3 (top right) -->
+      <div class="node s3" style="top:140px"><span class="ico">📦</span>S3 + VPCe<br/><small>Gateway Endpoint</small></div>
+      <!-- packets -->
+      <div class="packet" id="p1"></div>
+      <div class="packet" id="p2"></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#22c55e"></i>Inbound (user → app)</span>
+      <span><i style="background:#ff9900"></i>Outbound (app → Internet qua NAT)</span>
+      <span><i style="background:#22d3ee"></i>S3 qua VPC Endpoint</span>
+    </div>
+    <div class="controls">
+      <button class="btn" onclick="runFlow('inbound')">▶ User truy cập website</button>
+      <button class="btn ghost" onclick="runFlow('outbound')">▶ EC2 gọi API GitHub</button>
+      <button class="btn ghost" onclick="runFlow('s3')">▶ EC2 đọc file từ S3</button>
+    </div>
+    <div id="flowSteps" style="margin-top:14px"></div>
+  </div>
+
+  <h3>Tổng kết "vì sao" — Cheat Sheet</h3>
+  <table>
+    <tr><th>Thành phần</th><th>Trả lời câu hỏi nào?</th></tr>
+    <tr><td><b>Region</b></td><td>App của tôi nên đặt vật lý ở đâu (gần user, đúng luật)?</td></tr>
+    <tr><td><b>AZ</b></td><td>Nếu một data center cháy, app vẫn sống chứ?</td></tr>
+    <tr><td><b>VPC</b></td><td>Tôi muốn mạng riêng, cách ly với khách hàng khác của AWS</td></tr>
+    <tr><td><b>Subnet</b></td><td>Trong VPC, máy nào "lộ ra ngoài", máy nào "giấu kín"?</td></tr>
+    <tr><td><b>Route Table</b></td><td>Gói tin đi đâu, qua thiết bị nào?</td></tr>
+    <tr><td><b>Internet Gateway</b></td><td>VPC làm sao "thấy" được Internet 2 chiều?</td></tr>
+    <tr><td><b>NAT Gateway</b></td><td>Máy private chỉ cần ra ngoài, không muốn ai gọi vào</td></tr>
+    <tr><td><b>Security Group</b></td><td>Lọc traffic ngay tại máy ảo (stateful)</td></tr>
+    <tr><td><b>NACL</b></td><td>Lọc traffic tại biên subnet (stateless), phòng tuyến phụ</td></tr>
+    <tr><td><b>Load Balancer</b></td><td>Phân tải, ẩn EC2 thật khỏi Internet</td></tr>
+    <tr><td><b>Auto Scaling</b></td><td>Tự thêm/bớt máy theo tải, tự thay máy hỏng</td></tr>
+    <tr><td><b>VPC Endpoint</b></td><td>Đi tới S3/AWS service không cần qua Internet</td></tr>
+  </table>
+</section>
+
+<!-- ========== 12. QUIZ ========== -->
+<section id="quiz">
+  <h2>12. Quiz — Kiểm tra hiểu biết</h2>
+
+  <div class="quiz">
+    <p><b>Câu 1.</b> Một subnet trở thành "Public" khi nào?</p>
+    <div class="opt" onclick="answer(this,false,'Có IGW chưa đủ — phải có route 0.0.0.0/0 → IGW trong route table của subnet đó')">A. VPC có IGW gắn vào</div>
+    <div class="opt" onclick="answer(this,true,'Đúng! Subnet là "public" khi route table của nó có route 0.0.0.0/0 trỏ đến IGW.')">B. Route table của subnet có route 0.0.0.0/0 → IGW</div>
+    <div class="opt" onclick="answer(this,false,'Public IP cho EC2 không quyết định subnet là public — nó chỉ là 1 phần điều kiện để EC2 ra Internet')">C. EC2 trong subnet có Public IP</div>
+    <div class="opt" onclick="answer(this,false,'Tên gọi không quyết định gì cả — AWS không có thuộc tính boolean "isPublic"')">D. Bạn đặt tên subnet là "Public"</div>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <p><b>Câu 2.</b> Vì sao EC2 ở Private Subnet vẫn cần update OS được, mà không cho Internet gọi vào?</p>
+    <div class="opt" onclick="answer(this,false,'IGW cho phép cả 2 chiều — không phù hợp')">A. Dùng IGW</div>
+    <div class="opt" onclick="answer(this,true,'Đúng! NAT Gateway chỉ cho traffic do EC2 chủ động gọi ra, chặn mọi kết nối "không mời" từ Internet.')">B. Dùng NAT Gateway</div>
+    <div class="opt" onclick="answer(this,false,'SG có thể chặn inbound nhưng không giải quyết bài toán "không có route ra Internet"')">C. Dùng Security Group inbound deny all</div>
+    <div class="opt" onclick="answer(this,false,'NACL cũng vậy — nó lọc, không định tuyến')">D. Dùng NACL</div>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <p><b>Câu 3.</b> Vì sao nên triển khai NAT Gateway ở MỖI AZ thay vì 1 cái duy nhất?</p>
+    <div class="opt" onclick="answer(this,true,'Đúng! NAT Gateway sống trong 1 AZ — nếu AZ đó chết, toàn bộ private subnet ở các AZ khác mất Internet.')">A. Để chịu lỗi: nếu 1 AZ chết, các AZ khác vẫn có NAT</div>
+    <div class="opt" onclick="answer(this,false,'NAT GW không có tính năng phân tải đa subnet')">B. Để phân tải tốt hơn</div>
+    <div class="opt" onclick="answer(this,false,'AWS không bắt buộc, đó là khuyến nghị thực tế')">C. Vì AWS bắt buộc</div>
+    <div class="opt" onclick="answer(this,false,'NAT GW có thể xử lý hàng chục Gbps — không phải lý do chính')">D. Vì 1 NAT không đủ băng thông</div>
+    <div class="feedback"></div>
+  </div>
+
+  <div class="quiz">
+    <p><b>Câu 4.</b> Khác biệt cốt lõi giữa Security Group và NACL?</p>
+    <div class="opt" onclick="answer(this,false,'Cả hai đều có thể lọc TCP/UDP')">A. SG chỉ lọc TCP, NACL lọc UDP</div>
+    <div class="opt" onclick="answer(this,true,'Đúng! SG nhớ "session" (stateful) — gói trả lời tự động được phép. NACL không nhớ — phải mở cả 2 chiều.')">B. SG là stateful (nhớ session), NACL là stateless</div>
+    <div class="opt" onclick="answer(this,false,'Ngược lại: SG mở outbound, NACL mặc định mở cả 2')">C. SG mặc định mở hết, NACL mặc định chặn hết</div>
+    <div class="opt" onclick="answer(this,false,'Cả 2 đều miễn phí khi tạo, chỉ tính phí gián tiếp qua traffic')">D. SG miễn phí, NACL có phí</div>
+    <div class="feedback"></div>
+  </div>
+</section>
+
+</div>
+
+<footer>
+  Bài giảng được biên soạn dựa trên tài liệu chính thức của AWS:<br/>
+  <a href="https://docs.aws.amazon.com/vpc/latest/userguide/vpc-example-private-subnets-nat.html" target="_blank">VPC with servers in private subnets and NAT</a>
+</footer>
+
+<script>
+/* ============ CIDR grid ============ */
+(function buildCIDR(){
+  const g = document.getElementById('cidrGrid');
+  for(let i=0;i<256;i++){
+    const c = document.createElement('div');
+    c.className='cidr-cell';
+    c.dataset.idx=i;
+    if(i%16===0) c.textContent = '10.0.'+i;
+    g.appendChild(c);
+  }
+})();
+function paintCIDR(mode){
+  const cells = document.querySelectorAll('.cidr-cell');
+  cells.forEach(c=>c.classList.remove('lit-public','lit-private'));
+  if(mode==='reset') return;
+  if(mode==='public'){
+    // Public 1a: 10.0.0.0/20  (idx 0..15)
+    // Public 1b: 10.0.16.0/20 (idx 16..31)
+    for(let i=0;i<32;i++) cells[i].classList.add('lit-public');
+  } else if(mode==='private'){
+    // Private 1a: 10.0.128.0/20 (idx 128..143)
+    // Private 1b: 10.0.144.0/20 (idx 144..159)
+    for(let i=128;i<160;i++) cells[i].classList.add('lit-private');
+  }
+}
+
+/* ============ NAT animation ============ */
+function runNATAnim(mode){
+  const p = document.getElementById('natPacket');
+  const log = document.getElementById('natLog');
+  p.style.transition='none'; p.style.opacity='0';
+  void p.offsetWidth; // reflow
+  if(mode==='out'){
+    log.innerHTML='① EC2 gửi gói tin → ② NAT đổi IP nguồn → ③ Ra Internet → ④ Phản hồi quay về NAT → ⑤ NAT chuyển đúng EC2 ✅';
+    // EC2 (left bottom) → NAT (top center) → Internet (top right) → back
+    const frames = [
+      {l:'18%', t:'70%', op:1},
+      {l:'48%', t:'30%', op:1},
+      {l:'78%', t:'10%', op:1},
+      {l:'48%', t:'30%', op:1},
+      {l:'18%', t:'70%', op:1},
+      {l:'18%', t:'70%', op:0},
+    ];
+    p.style.background = 'var(--accent)';
+    p.style.color = 'var(--accent)';
+    animatePacket(p, frames, 800);
+  } else {
+    log.innerHTML='① Internet thử gọi vào NAT IP → ② NAT không có "session" cho gói này → ❌ Drop';
+    const frames = [
+      {l:'78%', t:'10%', op:1},
+      {l:'48%', t:'30%', op:1},
+      {l:'48%', t:'30%', op:0}, // drop
+    ];
+    p.style.background = 'var(--red)';
+    p.style.color = 'var(--red)';
+    animatePacket(p, frames, 700);
+  }
+}
+function animatePacket(el, frames, step){
+  let i=0;
+  function next(){
+    if(i>=frames.length) return;
+    const f = frames[i++];
+    el.style.transition = `left ${step}ms ease, top ${step}ms ease, opacity 200ms`;
+    el.style.left = f.l;
+    el.style.top = f.t;
+    el.style.opacity = f.op;
+    setTimeout(next, step+50);
+  }
+  next();
+}
+
+/* ============ Full architecture flow ============ */
+function runFlow(mode){
+  const p1 = document.getElementById('p1');
+  const p2 = document.getElementById('p2');
+  [p1,p2].forEach(p=>{p.style.transition='none';p.style.opacity='0';});
+  void p1.offsetWidth;
+
+  const stepsBox = document.getElementById('flowSteps');
+  let steps = [];
+
+  if(mode==='inbound'){
+    steps = [
+      'User mở browser → DNS phân giải → IP công cộng của ALB',
+      'Gói tin đến IGW của VPC',
+      'IGW chuyển gói vào ALB ở Public Subnet',
+      'ALB chọn 1 EC2 khỏe mạnh trong Private Subnet',
+      'Security Group của EC2 chấp nhận vì source là sg-loadbalancer',
+      'EC2 xử lý request, trả response ngược lại theo chiều ngược'
+    ];
+    p1.style.background='var(--green)';p1.style.color='var(--green)';
+    const frames = [
+      {l:'4%', t:'8%', op:1},          // user
+      {l:'48%', t:'8%', op:1},         // IGW
+      {l:'48%', t:'37%', op:1},        // LB
+      {l:'18%', t:'80%', op:1},        // EC2-1a
+      {l:'18%', t:'80%', op:0},
+    ];
+    animatePacket(p1, frames, 700);
+  } else if(mode==='outbound'){
+    steps = [
+      'EC2 (Private) muốn gọi api.github.com',
+      'Route table Private Subnet: 0.0.0.0/0 → NAT GW',
+      'NAT GW thay IP nguồn 10.0.128.5 → 54.179.10.20',
+      'NAT gửi gói qua IGW ra Internet',
+      'GitHub trả lời về NAT, NAT chuyển lại đúng EC2'
+    ];
+    p1.style.background='var(--accent)';p1.style.color='var(--accent)';
+    const frames = [
+      {l:'18%', t:'80%', op:1},    // EC2
+      {l:'88%', t:'37%', op:1},    // NAT
+      {l:'48%', t:'8%',  op:1},    // IGW
+      {l:'4%',  t:'8%',  op:1},    // out (user position used as Internet)
+      {l:'4%',  t:'8%',  op:0},
+    ];
+    animatePacket(p1, frames, 700);
+  } else if(mode==='s3'){
+    steps = [
+      'EC2 (Private) muốn GET object từ S3',
+      'Route table có route: pl-s3 → vpce-s3 (Gateway Endpoint)',
+      'Traffic đi qua VPC Endpoint, KHÔNG qua NAT, KHÔNG qua IGW',
+      'S3 trả về dữ liệu qua Endpoint — toàn bộ trên mạng nội bộ AWS'
+    ];
+    p1.style.background='var(--cyan)';p1.style.color='var(--cyan)';
+    const frames = [
+      {l:'18%', t:'80%', op:1},    // EC2
+      {l:'88%', t:'37%', op:1},    // we route via right side
+      {l:'88%', t:'8%',  op:1},    // S3
+      {l:'88%', t:'8%',  op:0},
+    ];
+    animatePacket(p1, frames, 700);
+  }
+
+  stepsBox.innerHTML = steps.map((s,i)=>`<div class="flow-step" data-i="${i}">${i+1}. ${s}</div>`).join('');
+  // light up steps progressively
+  steps.forEach((_,i)=>{
+    setTimeout(()=>{
+      const all = stepsBox.querySelectorAll('.flow-step');
+      all.forEach(e=>e.classList.remove('active'));
+      const el = stepsBox.querySelector(`[data-i="${i}"]`);
+      if(el) el.classList.add('active');
+    }, i*750);
+  });
+}
+
+/* ============ 3-Tier flow animation ============ */
+function run3Tier(mode){
+  const log = document.getElementById('tierLog');
+  let steps = [];
+  if(mode === 'request'){
+    steps = [
+      '👤 User browser → DNS → IP công cộng của ALB (Tier 1)',
+      '🌐 Gói tin chạm IGW → ALB nhận trên port 443 (HTTPS)',
+      '🟢 ALB chọn 1 EC2 khỏe ở Private Subnet (Tier 2), forward request',
+      '🖥️ EC2 chạy logic ứng dụng — query lên RDS qua route local cùng VPC',
+      '🗃️ RDS ở Isolated Subnet (Tier 3) trả data — KHÔNG đi qua Internet, chỉ trong VPC',
+      '✅ Response đi ngược lại: RDS → EC2 → ALB → User. Mọi tier đều an toàn.'
+    ];
+  } else {
+    steps = [
+      '🦹 Hacker scan Internet, tìm thấy Public IP của ALB',
+      '🟢 ALB chỉ listen port 443 → các port khác bị TCP RST ngay lập tức',
+      '🦹 Hacker thử gọi thẳng IP của EC2 → EC2 KHÔNG có Public IP để gọi',
+      '🦹 Hacker tìm IP của RDS → DB ở Isolated Subnet, KHÔNG có route từ Internet',
+      '❌ Mọi đường tấn công trực tiếp đều bị chặn bởi chính thiết kế kiến trúc',
+      '✅ Hacker chỉ có thể tấn công qua ALB → đây là điểm cần monitor & WAF tập trung'
+    ];
+  }
+  log.innerHTML = steps.map((s,i)=>`<div class="flow-step" data-i="${i}">${i+1}. ${s}</div>`).join('');
+  steps.forEach((_,i)=>{
+    setTimeout(()=>{
+      log.querySelectorAll('.flow-step').forEach(e=>e.classList.remove('active'));
+      const el = log.querySelector(`[data-i="${i}"]`);
+      if(el) el.classList.add('active');
+    }, i*900);
+  });
+}
+
+/* ============ Resource placement helper ============ */
+const PLACEMENTS = {
+  alb: {
+    where:'PUBLIC SUBNET',
+    color:'#22d3ee',
+    why:'ALB cần lộ ra Internet để user gọi vào. Nó không chạy code, chỉ forward — nên đặt ở public là an toàn.',
+    detail:'Khi tạo ALB chọn scheme "internet-facing", attach ≥2 public subnet ở 2 AZ khác nhau để có HA.'
+  },
+  ec2web: {
+    where:'PRIVATE SUBNET',
+    color:'#a1a1aa',
+    why:'EC2 chạy code ứng dụng — KHÔNG nên lộ ra Internet trực tiếp. ALB là điểm vào duy nhất.',
+    detail:'EC2 nhận traffic từ ALB nội bộ. Outbound (gọi API ngoài, update OS) đi qua NAT Gateway.'
+  },
+  worker: {
+    where:'PRIVATE SUBNET',
+    color:'#a1a1aa',
+    why:'Worker chỉ cần OUTBOUND (gọi API, gửi email...), không bao giờ nhận inbound từ Internet.',
+    detail:'Đặt ở Private Subnet với route 0.0.0.0/0 → NAT GW. Worker tự pull job từ SQS, không cần ai gọi vào.'
+  },
+  rds: {
+    where:'ISOLATED SUBNET (DB Subnet Group)',
+    color:'#ef4444',
+    why:'Database chứa dữ liệu nhạy cảm — KHÔNG bao giờ cần Internet, kể cả outbound. Cách ly tối đa = giảm blast radius.',
+    detail:'Tạo DB Subnet Group gồm các subnet không có route 0.0.0.0/0. SG chỉ allow port 5432/3306 từ SG của EC2 app.'
+  },
+  redis: {
+    where:'ISOLATED SUBNET',
+    color:'#ef4444',
+    why:'Cache nội bộ — không có lý do nào để Redis nói chuyện với Internet. Đặt cùng tier với DB.',
+    detail:'ElastiCache cluster trong DB Subnet Group, SG cho phép port 6379 từ SG của app.'
+  },
+  bastion: {
+    where:'PUBLIC SUBNET',
+    color:'#22d3ee',
+    why:'Bastion là "đầu cầu" cho admin SSH vào private resources. Nó cần lộ ra Internet (có giới hạn).',
+    detail:'⚠️ Tốt hơn: thay bastion bằng SSM Session Manager — không cần Public IP, không cần SSH port mở. AWS hiện đại khuyến nghị bỏ bastion.'
+  },
+  nat: {
+    where:'PUBLIC SUBNET',
+    color:'#22d3ee',
+    why:'NAT GW phải có Public IP / Elastic IP để dịch traffic ra Internet. Bản thân NAT là một resource public.',
+    detail:'Đặt 1 NAT Gateway ở MỖI Public Subnet (mỗi AZ). Private Subnet trong AZ-1a trỏ về NAT của AZ-1a.'
+  },
+  lambda: {
+    where:'PRIVATE hoặc ISOLATED SUBNET',
+    color:'#a78bfa',
+    why:'Lambda gắn VPC chỉ truy cập DB → không cần Internet → có thể đặt ở Isolated. Nếu có gọi API ngoài → đặt Private (qua NAT).',
+    detail:'Lưu ý: Lambda VPC làm cold start lâu hơn. Chỉ gắn VPC khi thực sự cần truy resource trong VPC (như RDS).'
+  }
+};
+function placeRes(type){
+  const r = PLACEMENTS[type];
+  if(!r) return;
+  document.getElementById('resAnswer').innerHTML = `
+    <div style="font-size:1.1rem;margin-bottom:8px">→ <b style="color:${r.color}">${r.where}</b></div>
+    <div style="margin-bottom:6px;color:var(--text)"><b>Vì sao:</b> ${r.why}</div>
+    <div style="color:var(--muted);font-size:.92rem">💡 <b>Triển khai thực tế:</b> ${r.detail}</div>
+  `;
+}
+
+/* ============ Quiz ============ */
+function answer(el, correct, msg){
+  const quiz = el.closest('.quiz');
+  quiz.querySelectorAll('.opt').forEach(o=>o.style.pointerEvents='none');
+  el.classList.add(correct?'correct':'wrong');
+  if(!correct){
+    // also reveal correct
+    quiz.querySelectorAll('.opt').forEach(o=>{
+      if(o.getAttribute('onclick').includes('true')) o.classList.add('correct');
+    });
+  }
+  quiz.querySelector('.feedback').textContent = (correct?'✅ ':'❌ ') + msg;
+}
+</script>
+</body>
+</html>
